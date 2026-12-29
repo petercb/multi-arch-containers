@@ -112,12 +112,6 @@ jobs:
       - install-cst
       - configure-buildx
       - when:
-          condition: << pipeline.parameters.build-bind >>
-          steps:
-            - buildx:
-                repo-name: bind
-                work-dir: bind
-      - when:
           condition: << pipeline.parameters.build-samba >>
           steps:
             - buildx:

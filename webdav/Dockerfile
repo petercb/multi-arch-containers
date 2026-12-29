@@ -1,7 +1,7 @@
 FROM alpine:3.25.1 AS build
 
 # hacdias/webdav release, tracked by Renovate (see renovate.json)
-ARG VERSION=4.2.0
+ARG VERSION=4.3.3
 ARG TARGETOS
 ARG TARGETARCH
 ARG TARGETVARIANT

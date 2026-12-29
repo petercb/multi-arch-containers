@@ -1,12 +1,9 @@
 version: 2.1
 
 orbs:
-  docker: circleci/docker@3
+  docker: circleci/docker@4.0.2
 
 parameters:
-  build-bind:
-    type: boolean
-    default: false
   build-samba:
     type: boolean
     default: false
@@ -23,6 +20,8 @@ commands:
       - run:
           name: Installing emulators
           command: docker run --privileged --rm tonistiigi/binfmt --install all
+  # main only: multi-arch build pushed to the registry, tested from there,
+  # then re-tagged as :$VERSION and :latest.
   buildx:
     parameters:
       extra-args:
@@ -33,9 +32,6 @@ commands:
         default: linux/arm64/v8,linux/amd64
       repo-name:
         type: string
-      repository:
-        type: string
-        default: docker.io
       work-dir:
         type: string
     steps:
@@ -43,7 +39,7 @@ commands:
           name: Retrieve version
           working_directory: << parameters.work-dir >>
           command: |
-            VERSION="$(grep 'ARG VERSION=' Dockerfile | cut -d= -f2)"
+            VERSION="$(grep -m1 '^ARG VERSION=' Dockerfile | cut -d= -f2)"
             echo "${VERSION}"
             echo "export VERSION=${VERSION}" >> "${BASH_ENV}"
       - run:
@@ -58,22 +54,22 @@ commands:
             <<# parameters.extra-args >>
             << parameters.extra-args >>
             <</ parameters.extra-args >>
-            --cache-from << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
-            --cache-to << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
-            --tag << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION-<< pipeline.number >>
+            --cache-from ${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
+            --cache-to ${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
+            --tag ${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION-<< pipeline.number >>
             .
       - run:
           name: << parameters.repo-name >> - container-structure-test
           working_directory: << parameters.work-dir >>
           command: >-
             container-structure-test test
-            --image << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION-<< pipeline.number >>
+            --image ${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION-<< pipeline.number >>
             --config container-structure-test.yaml
             --pull
             --output junit
             --test-report << parameters.repo-name >>-cst-results.xml
       - store_test_results:
-          path: << parameters.repo-name >>-cst-results.xml
+          path: << parameters.work-dir >>/<< parameters.repo-name >>-cst-results.xml
       - run:
           name: << parameters.repo-name >> - build latest and version tags
           working_directory: << parameters.work-dir >>
@@ -86,23 +82,56 @@ commands:
             <<# parameters.extra-args >>
             << parameters.extra-args >>
             <</ parameters.extra-args >>
-            --cache-from << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
-            --cache-to << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
-            --tag << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION
-            --tag << parameters.repository >>/${DOCKER_LOGIN}/<< parameters.repo-name >>:latest
+            --cache-from ${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
+            --cache-to ${DOCKER_LOGIN}/<< parameters.repo-name >>:cache
+            --tag ${DOCKER_LOGIN}/<< parameters.repo-name >>:$VERSION
+            --tag ${DOCKER_LOGIN}/<< parameters.repo-name >>:latest
             .
+  # other branches: build with the Docker orb on a native executor and test the
+  # local image. Nothing is pushed.
+  build-and-test:
+    parameters:
+      extra-args:
+        type: string
+        default: ""
+      repo-name:
+        type: string
+      work-dir:
+        type: string
+    steps:
+      - docker/build:
+          step_name: << parameters.repo-name >> - build (not pushed)
+          registry: local
+          image: << parameters.repo-name >>
+          tag: ci
+          path: << parameters.work-dir >>
+          docker_context: << parameters.work-dir >>
+          extra_build_args: --progress=plain << parameters.extra-args >>
+      - run:
+          name: << parameters.repo-name >> - container-structure-test
+          working_directory: << parameters.work-dir >>
+          command: >-
+            container-structure-test test
+            --image local/<< parameters.repo-name >>:ci
+            --config container-structure-test.yaml
+            --output junit
+            --test-report << parameters.repo-name >>-cst-results.xml
+      - store_test_results:
+          path: << parameters.work-dir >>/<< parameters.repo-name >>-cst-results.xml
   install-cst:
     steps:
       - run:
           name: Install container-structure-test
           command: |
+            arch="$(dpkg --print-architecture)"
             destFile="${HOME}/bin/container-structure-test"
             mkdir -p "${HOME}/bin"
             curl -L -o "${destFile}" \
-              https://storage.googleapis.com/container-structure-test/latest/container-structure-test-linux-amd64
+              "https://storage.googleapis.com/container-structure-test/latest/container-structure-test-linux-${arch}"
             chmod +x "${destFile}"
 
 jobs:
+  # main: multi-arch build, pushed
   build:
     machine:
       image: ubuntu-2404:current
@@ -124,6 +153,38 @@ jobs:
                 repo-name: webdav
                 work-dir: webdav
                 extra-args: --target runtime
+  # other branches: one job per architecture (see the workflow matrix), each
+  # building natively on its own remote Docker engine
+  branch-build:
+    parameters:
+      resource-class:
+        type: enum
+        enum: [medium, arm.medium]
+    executor:
+      name: docker/docker
+      image: cimg/base
+      tag: current
+    # job-level keys override the executor's: arm.medium runs the job
+    # container and its remote Docker engine on Arm
+    resource_class: << parameters.resource-class >>
+    steps:
+      - checkout
+      - setup_remote_docker
+      - docker/check
+      - install-cst
+      - when:
+          condition: << pipeline.parameters.build-samba >>
+          steps:
+            - build-and-test:
+                repo-name: samba
+                work-dir: samba
+      - when:
+          condition: << pipeline.parameters.build-webdav >>
+          steps:
+            - build-and-test:
+                repo-name: webdav
+                work-dir: webdav
+                extra-args: --target=runtime
 
 workflows:
   version: 2
@@ -131,3 +192,14 @@ workflows:
     jobs:
       - build:
           context: DockerHub
+          filters:
+            branches:
+              only: main
+      - branch-build:
+          context: DockerHub
+          matrix:
+            parameters:
+              resource-class: [medium, arm.medium]
+          filters:
+            branches:
+              ignore: main

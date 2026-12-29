@@ -1,6 +1,7 @@
-FROM alpine:3.23.3
+FROM alpine:3
 
-ARG VERSION=4.22.6-r0
+# Alpine samba package version, tracked by Renovate (see renovate.json)
+ARG VERSION=4.23.15-r0
 
 # hadolint ignore=DL3018
 RUN apk --no-cache --no-progress add \
@@ -17,7 +18,7 @@ COPY samba.sh /usr/bin/
 
 EXPOSE 137/udp 138/udp 139 445
 
-HEALTHCHECK --interval=60s --timeout=15s CMD smbclient -L \\localhost -U % -m SMB3
+HEALTHCHECK --interval=60s --timeout=15s CMD ["smbclient", "-L", "//localhost", "-U", "%", "-m", "SMB3"]
 
 VOLUME ["/etc", "/var/cache/samba", "/var/lib/samba", "/var/log/samba", "/run/samba"]
 

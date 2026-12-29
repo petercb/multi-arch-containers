@@ -16,8 +16,10 @@ FROM alpine:3.25.1 AS runtime
 
 COPY --from=build /app/webdav /webdav
 
+# gcompat: the linux-amd64 release binary is dynamically linked against glibc
+# (since 4.3.x); arm64 is static, so the shim is harmless there.
 # hadolint ignore=DL3018
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates gcompat
 
 EXPOSE 8888
 

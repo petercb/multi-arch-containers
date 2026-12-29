@@ -1,4 +1,4 @@
-FROM alpine:3.18.4 AS build
+FROM alpine:3.25.1 AS build
 
 # hacdias/webdav release, tracked by Renovate (see renovate.json)
 ARG VERSION=4.2.0
@@ -12,7 +12,7 @@ WORKDIR /app
 
 RUN tar -xf /tmp/webdav.tar.gz
 
-FROM alpine:3.18.4 AS runtime
+FROM alpine:3.25.1 AS runtime
 
 COPY --from=build /app/webdav /webdav
 

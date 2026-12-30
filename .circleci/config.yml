@@ -10,4 +10,3 @@ workflows:
           config-path: .circleci/continue_config.yml
           mapping: |
             samba/.* build-samba true
-            webdav/.* build-webdav true

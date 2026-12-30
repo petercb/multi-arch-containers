@@ -7,9 +7,6 @@ parameters:
   build-samba:
     type: boolean
     default: false
-  build-webdav:
-    type: boolean
-    default: false
 
 commands:
   configure-buildx:
@@ -146,13 +143,6 @@ jobs:
             - buildx:
                 repo-name: samba
                 work-dir: samba
-      - when:
-          condition: << pipeline.parameters.build-webdav >>
-          steps:
-            - buildx:
-                repo-name: webdav
-                work-dir: webdav
-                extra-args: --target runtime
   # other branches: one job per architecture (see the workflow matrix), each
   # building natively on its own remote Docker engine
   branch-build:
@@ -178,13 +168,6 @@ jobs:
             - build-and-test:
                 repo-name: samba
                 work-dir: samba
-      - when:
-          condition: << pipeline.parameters.build-webdav >>
-          steps:
-            - build-and-test:
-                repo-name: webdav
-                work-dir: webdav
-                extra-args: --target=runtime
 
 workflows:
   version: 2

@@ -9,17 +9,6 @@
       "matchStrings": ["ARG VERSION=(?<currentValue>\\S+)"],
       "datasourceTemplate": "apk",
       "depNameTemplate": "samba"
-    },
-    {
-      "customType": "regex",
-      "description": "WebDAV: ARG VERSION=<hacdias/webdav release>",
-      "managerFilePatterns": ["/^webdav/Dockerfile$/"],
-      "matchStrings": ["ARG VERSION=(?<currentValue>\\S+)"],
-      "datasourceTemplate": "github-releases",
-      "depNameTemplate": "webdav",
-      "packageNameTemplate": "hacdias/webdav",
-      "extractVersionTemplate": "^v(?<version>.+)$",
-      "versioningTemplate": "semver"
     }
   ],
   "packageRules": [
@@ -34,11 +23,6 @@
     {
       "matchDepNames": ["samba"],
       "commitMessagePrefix": "samba:",
-      "commitMessageTopic": ""
-    },
-    {
-      "matchDepNames": ["webdav"],
-      "commitMessagePrefix": "webdav:",
       "commitMessageTopic": ""
     }
   ]
